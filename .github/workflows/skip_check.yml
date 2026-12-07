@@ -1,0 +1,44 @@
+name: skip_check
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  comment_bot:
+    if: startsWith(github.event.comment.body, '@bazel-io skip_check ')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evidence - who triggered this
+        env:
+          C_USER: ${{ github.event.comment.user.login }}
+          C_ASSOC: ${{ github.event.comment.author_association }}
+          C_BODY: ${{ github.event.comment.body }}
+        run: |
+          echo "================================"
+          echo "commenter          = $C_USER"
+          echo "author_association = $C_ASSOC"
+          echo "comment body       = $C_BODY"
+          echo "================================"
+
+      - name: Apply label
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.comment.body.trim();
+            const T = '@bazel-io skip_check ';
+            if (!body.startsWith(T)) return;
+            const check = body.slice(T.length);
+            const map = { 'unstable_url': 'skip-url-stability-check' };
+            const label = map[check];
+            if (!label) { core.setFailed('unknown check: ' + check); return; }
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: [label]
+            });
+            core.info('LABEL APPLIED: ' + label);
